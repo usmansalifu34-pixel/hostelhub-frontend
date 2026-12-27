@@ -13,8 +13,7 @@ export default function Navbar() {
   return (
     <header className="navbar">
       <nav>
-        <Link to="/" className="logo">Elkahub</Link>
-        <NavLink to="/vendors">Vendors</NavLink>
+        <Link to="/" className="logo">ElkaHub</Link>
         {user?.role === 'vendor' && <NavLink to="/dashboard">Dashboard</NavLink>}
         {!loading && !user && <NavLink to="/login">Log in</NavLink>}
         {user && <button type="button" onClick={handleLogout}>Log out</button>}

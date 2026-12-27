@@ -23,7 +23,7 @@ export async function api(path, { method = 'GET', body } = {}) {
       signal: AbortSignal.timeout(isForm ? 90000 : 20000),
     })
   } catch {
-    throw new Error("Can't reach Elkahub. Check your connection and try again.")
+    throw new Error("Can't reach ElkaHub. Check your connection and try again.")
   }
 
   // Token is missing, wrong or expired: log out. The full page load also resets React state.

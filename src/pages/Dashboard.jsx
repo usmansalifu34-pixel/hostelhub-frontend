@@ -4,7 +4,8 @@ import { api, formatPrice, productsPath, vendorName } from '../api.js'
 import { useAuth } from '../AuthContext.jsx'
 import { useFetch } from '../useFetch.js'
 import Pager from '../components/Pager.jsx'
-import { ErrorMessage, Loading } from '../components/Status.jsx'
+import { RoomNumber } from '../components/RoomPlate.jsx'
+import { ErrorMessage, Loading, OpenBadge } from '../components/Status.jsx'
 
 export default function Dashboard() {
   const { user } = useAuth()
@@ -13,7 +14,7 @@ export default function Dashboard() {
       <h1>{vendorName(user)}</h1>
       <OpenSwitch />
       <div className="row room-row">
-        <p>{user.roomNum ? `Room ${user.roomNum}` : 'Add your room number so buyers can find you.'}</p>
+        {user.roomNum ? <RoomNumber roomNum={user.roomNum} /> : <p>Add your room number so buyers can find you.</p>}
         <Link to="/dashboard/profile">Edit profile</Link>
       </div>
       <MyProducts />
@@ -41,11 +42,11 @@ function OpenSwitch() {
 
   return (
     <section>
-      <button type="button" role="switch" aria-checked={isOpen} aria-label="Open for buyers"
-        className="open-switch" onClick={toggle} disabled={saving}>
-        <span>{isOpen ? 'Open' : 'Closed'}</span>
-        <span className="track" />
-      </button>
+      <div className="row switch-row">
+        <OpenBadge isOpen={isOpen} />
+        <button type="button" role="switch" aria-checked={isOpen} aria-label="Open for buyers"
+          className="switch" onClick={toggle} disabled={saving} />
+      </div>
       {isOpen ? (
         <p>Buyers can see you're open. Switch to Closed when you leave your room.</p>
       ) : (

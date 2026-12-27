@@ -1,7 +1,12 @@
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../AuthContext.jsx'
 
-// Looks like the number on a hostel door. Visitors get a login link instead.
+// A room number drawn like a small door plate.
+export function RoomNumber({ roomNum }) {
+  return <span className="room-plate">Room {roomNum}</span>
+}
+
+// The room number for logged-in users, or a login link for visitors.
 export default function RoomPlate({ vendor }) {
   const { user, loading } = useAuth()
   const location = useLocation()
@@ -15,10 +20,5 @@ export default function RoomPlate({ vendor }) {
     )
   }
   if (!vendor.roomNum) return <p className="muted">This vendor hasn't added a room number yet.</p>
-  return (
-    <div className="room-plate">
-      <span>Room</span>
-      <strong>{vendor.roomNum}</strong>
-    </div>
-  )
+  return <RoomNumber roomNum={vendor.roomNum} />
 }

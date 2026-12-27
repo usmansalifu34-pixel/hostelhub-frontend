@@ -2,8 +2,10 @@ import { useSearchParams } from 'react-router-dom'
 import { productsPath } from '../api.js'
 import { useFetch } from '../useFetch.js'
 import { useVendors } from '../useVendors.js'
+import OpenNow from '../components/OpenNow.jsx'
 import Pager from '../components/Pager.jsx'
 import ProductCard from '../components/ProductCard.jsx'
+import SearchTabs from '../components/SearchTabs.jsx'
 import { ErrorMessage, Loading } from '../components/Status.jsx'
 
 export default function Products() {
@@ -15,12 +17,6 @@ export default function Products() {
   const { data, error, loading, reload } = useFetch(productsPath({ name, page }))
   const { vendors } = useVendors() // products only carry a vendor id
 
-  function handleSearch(event) {
-    event.preventDefault()
-    const text = new FormData(event.target).get('name').trim()
-    setParams(text ? { name: text } : {})
-  }
-
   function changePage(newPage) {
     setParams(name ? { name, page: newPage } : { page: newPage })
   }
@@ -28,11 +24,10 @@ export default function Products() {
   return (
     <>
       <h1>For sale in the hostel</h1>
-      <form className="search" role="search" onSubmit={handleSearch}>
-        <input key={name} type="search" name="name" defaultValue={name}
-          placeholder="Search products" aria-label="Search products" />
-        <button className="button">Search</button>
-      </form>
+      <p className="muted">Connecting El-Kanemi vendors to residents.</p>
+      <SearchTabs label="Search products" name={name}
+        onSearch={(text) => setParams(text ? { name: text } : {})} />
+      {!name && page === 1 && <OpenNow vendors={vendors} />}
 
       <ErrorMessage message={error} onRetry={reload} />
       {loading && <Loading />}
