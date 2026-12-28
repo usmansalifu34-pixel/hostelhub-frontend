@@ -49,7 +49,7 @@ export default function Verify() {
       <h1>Verify your email</h1>
       {codeSent ? (
         <p className="message" role="status">
-          We emailed you a 6-digit code. <strong>Check your spam folder</strong> if you don't see it. It expires in 10 minutes.
+          We emailed you a 6-digit code. <strong>Check your spam folder</strong> if you don't see it. It expires in 15 minutes.
         </p>
       ) : (
         <p>Enter the 6-digit code from your email. Check your spam folder if you don't see it.</p>

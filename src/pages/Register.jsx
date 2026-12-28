@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { api } from '../api.js'
+import { api, MIN_PASSWORD } from '../api.js'
 import { useAuth } from '../AuthContext.jsx'
 import Field from '../components/Field.jsx'
 import { ErrorMessage } from '../components/Status.jsx'
@@ -19,6 +19,9 @@ export default function Register() {
     for (const key in body) if (key !== 'password') body[key] = body[key].trim()
     if (role === 'vendor' && (!body.businessName || !body.roomNum)) {
       return setError('Enter your business name and room number.')
+    }
+    if (body.password.length < MIN_PASSWORD) {
+      return setError(`Your password must be at least ${MIN_PASSWORD} characters.`)
     }
 
     setError('')
@@ -58,8 +61,8 @@ export default function Register() {
         </fieldset>
         <Field label="Your name" name="name" autoComplete="name" required />
         <Field label="Email" name="email" type="email" autoComplete="email" required />
-        <Field label="Password" name="password" type="password" autoComplete="new-password" minLength="6"
-          hint="At least 6 characters" required />
+        <Field label="Password" name="password" type="password" autoComplete="new-password"
+          hint={`At least ${MIN_PASSWORD} characters`} required />
         {role === 'vendor' && (
           <>
             <Field label="Business name" name="businessName" hint="This is the name visitors will see." required />

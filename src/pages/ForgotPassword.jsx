@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { api } from '../api.js'
+import { api, MIN_PASSWORD } from '../api.js'
 import Field from '../components/Field.jsx'
 import { ErrorMessage } from '../components/Status.jsx'
 
@@ -27,6 +27,9 @@ export default function ForgotPassword() {
   async function changePassword(event) {
     event.preventDefault()
     const { code, UserPassword } = Object.fromEntries(new FormData(event.target))
+    if (UserPassword.length < MIN_PASSWORD) {
+      return setError(`Your password must be at least ${MIN_PASSWORD} characters.`)
+    }
     setError('')
     setBusy(true)
     try {
@@ -56,13 +59,13 @@ export default function ForgotPassword() {
     <div className="narrow">
       <h1>Choose a new password</h1>
       <p className="message">
-        If {email} has an account, we sent it a 6-digit code. <strong>Check your spam folder</strong> if you don't see it.
+        If {email} has an account, we sent it a 6-digit code. <strong>Check your spam folder</strong> if you don't see it. It expires in 15 minutes.
       </p>
       <form onSubmit={changePassword}>
         <Field label="6-digit code" name="code" inputMode="numeric" autoComplete="one-time-code"
           pattern="\s*[0-9]{6}\s*" title="Enter the 6 digits from the email" required />
         <Field label="New password" name="UserPassword" type="password" autoComplete="new-password"
-          minLength="6" hint="At least 6 characters" required />
+          hint={`At least ${MIN_PASSWORD} characters`} required />
         <ErrorMessage message={error} />
         <button className="button" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</button>
       </form>
