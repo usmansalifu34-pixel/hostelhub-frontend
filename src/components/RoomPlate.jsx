@@ -6,7 +6,7 @@ export function RoomNumber({ roomNum }) {
   return <span className="room-plate">Room {roomNum}</span>
 }
 
-// The room number for logged-in users, or a login link for visitors.
+// The room number and who to ask for, or a login link for visitors.
 export default function RoomPlate({ vendor }) {
   const { user, loading } = useAuth()
   const location = useLocation()
@@ -19,6 +19,12 @@ export default function RoomPlate({ vendor }) {
       </Link>
     )
   }
-  if (!vendor.roomNum) return <p className="muted">This vendor hasn't added a room number yet.</p>
-  return <RoomNumber roomNum={vendor.roomNum} />
+  return (
+    <div className="room">
+      {vendor.roomNum
+        ? <RoomNumber roomNum={vendor.roomNum} />
+        : <span className="muted">This vendor hasn't added a room number yet.</span>}
+      {vendor.name && <span className="ask-for">Ask for {vendor.name}</span>}
+    </div>
+  )
 }

@@ -1,22 +1,19 @@
-import { useParams, useSearchParams } from 'react-router-dom'
-import { productsPath, vendorName } from '../api.js'
-import { useFetch } from '../useFetch.js'
+import { useLocation, useParams } from 'react-router-dom'
+import { APP_NAME, vendorName } from '../api.js'
 import { useVendors } from '../useVendors.js'
-import Pager from '../components/Pager.jsx'
-import ProductCard from '../components/ProductCard.jsx'
+import ContactButton from '../components/ContactButton.jsx'
+import ProductList from '../components/ProductList.jsx'
 import RoomPlate from '../components/RoomPlate.jsx'
 import ShareButton from '../components/ShareButton.jsx'
 import { ErrorMessage, Loading, OpenBadge } from '../components/Status.jsx'
 
 export default function VendorDetail() {
   const { id } = useParams()
-  const [params, setParams] = useSearchParams()
-  const page = Math.max(1, parseInt(params.get('page')) || 1)
+  const { key } = useLocation()
 
   // There is no "get one vendor" endpoint, so pick this one from the list.
   const vendorList = useVendors()
   const vendor = vendorList.vendors?.find((v) => v._id === id)
-  const { data, error, loading, reload } = useFetch(productsPath({ vendorId: id, page }))
 
   if (vendorList.loading) return <Loading />
   if (vendorList.error) return <ErrorMessage message={vendorList.error} onRetry={vendorList.reload} />
@@ -31,22 +28,11 @@ export default function VendorDetail() {
       {vendor.businessDescription && <p>{vendor.businessDescription}</p>}
       {!vendor.isOpen && <p>Closed right now. Check back before you walk over.</p>}
       <RoomPlate vendor={vendor} />
+      <ContactButton vendor={vendor} message={`Hi, I found you on ${APP_NAME}.`} />
       <ShareButton vendor={vendor} label="Share" />
 
       <h2>Products</h2>
-      <ErrorMessage message={error} onRetry={reload} />
-      {loading && <Loading />}
-      {!loading && data && (
-        <>
-          {data.products.length === 0 && (
-            <p className="muted">{page > 1 ? 'No more products.' : 'No products yet.'}</p>
-          )}
-          <ul className="grid">
-            {data.products.map((product) => <ProductCard key={product._id} product={product} />)}
-          </ul>
-          <Pager page={page} count={data.products.length} onChange={(p) => setParams({ page: p })} />
-        </>
-      )}
+      <ProductList key={key} vendorId={id} />
     </>
   )
 }

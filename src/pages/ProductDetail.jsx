@@ -1,7 +1,8 @@
 import { Link, useParams } from 'react-router-dom'
-import { formatPrice, vendorName } from '../api.js'
+import { APP_NAME, formatPrice, vendorName } from '../api.js'
 import { useFetch } from '../useFetch.js'
 import { useVendors } from '../useVendors.js'
+import ContactButton from '../components/ContactButton.jsx'
 import RoomPlate from '../components/RoomPlate.jsx'
 import { ErrorMessage, Loading, OpenBadge } from '../components/Status.jsx'
 
@@ -37,6 +38,8 @@ export default function ProductDetail() {
               </div>
               {!vendor.isOpen && <p>Closed right now. Check back before you walk over.</p>}
               <RoomPlate vendor={vendor} />
+              <ContactButton vendor={vendor}
+                message={`Hi, I saw ${product.name} (${formatPrice(product.price)}) on ${APP_NAME}. Is it available?`} />
             </>
           )}
           {vendorList.vendors && !vendor && <p>This vendor isn't available right now.</p>}
