@@ -26,14 +26,28 @@ export async function startFakeApi() {
       vendor('Tunde', 'tunde@test.com', 'Room 9 Gadgets', 'A4', false),
       vendor('Bisi', 'bisi@test.com', 'Mama T Kitchen', 'C7', true),
     ]
-    // 14 products from Ada: one full page of 12, then 2 more
+    users[0].whatsapp = '2348012345678'
     products = []
-    for (let i = 1; i <= 14; i++) {
+    addProducts(14) // one full page of 12, then 2 more
+  }
+
+  // Adds products from Ada: "Item 1", "Item 2"... The highest number is the newest.
+  function addProducts(count) {
+    for (let i = products.length + 1, end = products.length + count; i <= end; i++) {
       products.push({
         _id: newId(), name: `Item ${i}`, price: i * 1500, description: 'A test product',
         inStock: true, image: IMAGE, vendor: users[0]._id,
       })
     }
+  }
+
+  // Turns a sort like "-price,_id" into a compare function
+  const compare = (sort) => (a, b) => {
+    for (const field of sort.split(',')) {
+      const key = field.replace('-', '')
+      if (a[key] !== b[key]) return (a[key] < b[key] ? -1 : 1) * (field.startsWith('-') ? -1 : 1)
+    }
+    return 0
   }
 
   async function readBody(req) {
@@ -77,14 +91,14 @@ export async function startFakeApi() {
         byEmail.password = body.UserPassword
         return ok({ token: tokenFor(byEmail) })
       case 'GET /vendor/vendors':
-        return ok({ vendors: vendors.map(({ roomNum, email, ...vendor }) => vendor) })
+        return ok({ vendors: vendors.map(({ roomNum, email, whatsapp, ...vendor }) => vendor) })
       case 'GET /products': {
         const amount = Number(query.get('amount')) || 5
         const start = ((Number(query.get('page')) || 1) - 1) * amount
         const list = products
           .filter((p) => new RegExp(query.get('name') || '', 'i').test(p.name))
           .filter((p) => !query.get('vendorId') || p.vendor === query.get('vendorId'))
-          .reverse() // newest first
+          .sort(compare(query.get('sort') || '_id'))
           .slice(start, start + amount)
         return ok({ products: list, nbHits: list.length })
       }
@@ -149,7 +163,9 @@ export async function startFakeApi() {
   return {
     url: `http://127.0.0.1:${server.address().port}`,
     reset,
+    addProducts,
     tokenOf: (email) => tokenFor(users.find((u) => u.email === email)),
+    idOf: (email) => users.find((u) => u.email === email)._id,
     requestsTo: (route) => requests.filter((r) => r.route.startsWith(route)),
     close: () => {
       server.closeAllConnections()

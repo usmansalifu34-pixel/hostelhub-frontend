@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, afterEach, before, beforeEach, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { createServer } from 'vite'
+import { build, preview } from 'vite'
 import { openBrowser } from './browser.js'
 import { CODE, startFakeApi } from './fakeApi.js'
 
@@ -15,13 +15,13 @@ let api, site, page
 before(async () => {
   api = await startFakeApi()
   process.env.VITE_API_URL = api.url // wins over .env, so the live API is never used
-  site = await createServer({
-    cacheDir: 'node_modules/.vite-test',
-    logLevel: 'silent',
-    server: { host: '127.0.0.1', port: 5199 },
-  })
-  await site.listen()
-  page = await openBrowser(`http://127.0.0.1:${site.config.server.port}`)
+  process.env.NODE_ENV = 'development' // keeps React's warnings, which fail the tests
+
+  // Test a built copy: it loads one file per page, where the dev server sends dozens.
+  const outDir = 'node_modules/.test-build'
+  await build({ mode: 'development', logLevel: 'error', build: { outDir, emptyOutDir: true, minify: false } })
+  site = await preview({ logLevel: 'error', build: { outDir }, preview: { host: '127.0.0.1', port: 5199 } })
+  page = await openBrowser(`http://127.0.0.1:${site.httpServer.address().port}`)
 })
 
 after(async () => {
@@ -33,17 +33,28 @@ after(async () => {
 // Every test starts logged out, on a phone-sized screen, with fresh data.
 beforeEach(async () => {
   await page.resetBeforeLoad()
-  await page.goto('/favicon.svg')
-  await page.run('localStorage.clear()')
+  await page.goto('/favicon.svg') // leaves the last test's page
   await page.setWidth(360)
   api.reset()
+  await startWithToken(null)
   page.errors.length = 0
 })
 
 afterEach(() => assert.deepEqual(page.errors, [], 'console errors'))
 
+// Sets the saved token on the next page load, before the site's code runs.
+// It only happens once, so logging in or out during a test still works.
+let starts = 0
+async function startWithToken(token) {
+  await page.beforeLoad(`if (Number(sessionStorage.start || 0) < ${++starts}) {
+    sessionStorage.start = ${starts}
+    localStorage.clear()
+    ${token ? `localStorage.setItem('token', '${token}')` : ''}
+  }`)
+}
+
 async function openAs(email, path) {
-  await page.run(`localStorage.setItem('token', ${JSON.stringify(api.tokenOf(email))})`)
+  await startWithToken(api.tokenOf(email))
   await page.goto(path)
 }
 
@@ -54,25 +65,104 @@ const isLoggedIn = () => page.run(`localStorage.getItem('token') !== null`)
 test('home page shows the name, slogan and tabs', async () => {
   await page.goto('/')
   await page.seeText('Connecting El-Kanemi vendors to residents.')
+  await page.seeText('Find what you need, check the seller is open, then message them or go to their room.')
   assert.equal(await page.run('document.title'), 'ElkaHub')
   assert.equal(await page.run(`document.querySelector('.logo').innerText`), 'ElkaHub')
   assert.equal(await page.run(`document.querySelector('header').innerText.includes('Vendors')`), false)
   assert.equal(await page.count('.tabs a'), 2)
 })
 
-test('products come 12 to a page', async () => {
+// Text of every product card title, in order
+const titles = () => page.run(`[...document.querySelectorAll('.card h3')].map((el) => el.innerText)`)
+const cardCount = (n) => page.waitFor(`document.querySelectorAll('.card').length === ${n}`, `${n} products`)
+const scrollDown = () => page.run('window.scrollTo(0, document.documentElement.scrollHeight)')
+
+test('scrolling loads more products, 12 at a time, without duplicates', async () => {
+  api.addProducts(16) // 30 in total
   await page.goto('/')
-  await page.seeText('Item 14')
-  assert.equal(await page.count('.card'), 12)
-  assert.match(api.requestsTo('GET /products')[0].query, /amount=12/)
+  await cardCount(12)
+  assert.match(api.requestsTo('GET /products')[0].query, /amount=12&sort=-_id/)
 
-  await page.click('Next')
-  await page.seePath('/?page=2')
-  await page.waitFor(`document.querySelectorAll('.card').length === 2`)
-  assert.ok(await page.run(`[...document.querySelectorAll('.pager button')].at(-1).disabled`), 'Next is disabled')
+  api.addProducts(1) // pushes "Item 19" onto the second page, so the API repeats it
+  await scrollDown()
+  await cardCount(23)
+  await scrollDown()
+  await cardCount(30)
+  const all = await titles()
+  assert.equal(new Set(all).size, 30)
+  assert.equal(all.at(-1), 'Item 1')
+  assert.equal(api.requestsTo('GET /products').length, 3)
+  assert.equal(await page.run(`document.body.innerText.includes('Load more')`), false)
+})
 
-  await page.click('Previous')
-  await page.seeText('Item 14')
+test('Load more button works when scrolling is not detected', async () => {
+  await page.beforeLoad('delete window.IntersectionObserver')
+  await page.goto('/')
+  await cardCount(12)
+  await page.click('Load more')
+  await cardCount(14)
+})
+
+test('the back button returns to the same place in the list', async () => {
+  api.addProducts(26) // 40 in total
+  for (const start of ['/', `/vendors/${api.idOf('ada@test.com')}`]) {
+    await page.goto(start)
+    await cardCount(12)
+    await scrollDown()
+    await cardCount(24)
+    await page.run(`document.querySelectorAll('.card')[15].scrollIntoView()`)
+    await page.run('new Promise((done) => setTimeout(done, 200))')
+    const before = await page.run('scrollY')
+    assert.ok(before > 500)
+    const loaded = await page.count('.card')
+
+    await page.run(`document.querySelectorAll('.card a')[15].click()`)
+    await page.seeText('Log in to see the room number')
+    await page.waitFor(`location.pathname.startsWith('/products/') && !!document.querySelector('.product')`)
+    assert.equal(await page.run('scrollY'), 0)
+    await page.run('history.back()')
+    await page.waitFor(`document.querySelectorAll('.card').length >= ${loaded}`)
+    assert.ok(Math.abs((await page.run('scrollY')) - before) <= 2, `${start} went to ${await page.run('scrollY')}, not ${before}`)
+  }
+})
+
+test('a new search starts again from the top', async () => {
+  api.addProducts(16)
+  await page.goto('/')
+  await cardCount(12)
+  await scrollDown()
+  await cardCount(24)
+  await page.fill({ name: 'item 2' })
+  await page.click('Search')
+  await cardCount(11) // Item 2 and Item 20 to 29
+  assert.equal((await titles())[0], 'Item 29')
+  assert.equal(await page.run('scrollY'), 0)
+})
+
+test('sorting by price restarts the list and stays in the URL', async () => {
+  const choose = (value) => page.run(`{
+    const el = document.querySelector('#sort')
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(el, '${value}')
+    el.dispatchEvent(new Event('change', { bubbles: true }))
+  }`)
+  await page.goto('/')
+  await cardCount(12)
+  await scrollDown()
+  await cardCount(14)
+  await choose('price-low')
+  await page.seePath('/?sort=price-low')
+  await cardCount(12)
+  assert.equal((await titles())[0], 'Item 1')
+  assert.equal(await page.run('scrollY'), 0)
+
+  await page.fill({ name: 'item' })
+  await page.click('Search')
+  await page.seePath('/?sort=price-low&name=item')
+  await choose('price-high')
+  await page.waitFor(`document.querySelector('.card h3')?.innerText === 'Item 14'`)
+  assert.match(api.requestsTo('GET /products').at(-1).query, /sort=-price%2C_id/)
+  await choose('newest')
+  await page.seePath('/?name=item')
 })
 
 test('product search handles special characters and the back button', async () => {
@@ -104,6 +194,20 @@ test('vendor search filters the list', async () => {
   await page.fill({ name: 'zzz' })
   await page.click('Search')
   await page.seeText('Nothing found for "zzz"')
+})
+
+test('"Open now" on the Vendors page shows only open vendors', async () => {
+  await page.goto('/vendors')
+  await page.seeText('Room 9 Gadgets')
+  await page.click('Open now')
+  await page.seePath('/vendors?open=1')
+  await page.waitFor(`document.querySelectorAll('.vendor-list li').length === 2`)
+  await page.fill({ name: 'room 9' })
+  await page.click('Search')
+  await page.seeText('No open vendors found for "room 9".')
+  await page.click('Open now')
+  await page.seePath('/vendors?name=room+9')
+  await page.waitFor(`document.querySelectorAll('.vendor-list li').length === 1`)
 })
 
 test('visitors get Log in and Sign up, and both fit on a small phone', async () => {
@@ -140,6 +244,40 @@ test('visitors log in to see the room number and return to the product', async (
   await page.seeText('Room B12')
 })
 
+// ---------- Contacting a vendor ----------
+
+const whatsappLink = () => page.run(`document.querySelector('a[href^="https://wa.me/"]')?.href`)
+
+test('product and vendor pages show who to ask for and a WhatsApp button', async () => {
+  await openAs('tunde@test.com', '/')
+  await page.seeText('Item 14')
+  await page.run(`document.querySelector('.card a').click()`)
+  await page.seeText('Message on WhatsApp')
+  await page.seeText('Ask for Ada')
+  assert.equal(
+    await whatsappLink(),
+    'https://wa.me/2348012345678?text=' +
+      encodeURIComponent('Hi, I saw Item 14 (₦21,000) on ElkaHub. Is it available?'),
+  )
+  await page.click("Ada's Snacks")
+  await page.waitFor(`location.pathname.startsWith('/vendors/')`)
+  await page.seeText('Ask for Ada')
+  assert.equal(await whatsappLink(), `https://wa.me/2348012345678?text=${encodeURIComponent('Hi, I found you on ElkaHub.')}`)
+})
+
+test('no WhatsApp button for a vendor without a number', async () => {
+  await openAs('ada@test.com', `/vendors/${api.idOf('tunde@test.com')}`)
+  await page.seeText('Ask for Tunde')
+  assert.equal(await whatsappLink(), undefined)
+})
+
+test('visitors are asked to log in to contact a vendor', async () => {
+  await page.goto(`/vendors/${api.idOf('ada@test.com')}`)
+  await page.seeText('Log in to contact this vendor')
+  assert.equal(await page.run(`document.body.innerText.includes('Ask for')`), false)
+  assert.equal(await whatsappLink(), undefined)
+})
+
 test('logging out deletes the token', async () => {
   await openAs('ada@test.com', '/')
   await page.click('Log out')
@@ -148,9 +286,10 @@ test('logging out deletes the token', async () => {
 })
 
 test('a 401 logs out and goes to login', async () => {
-  await page.run(`localStorage.setItem('token', 'expired')`)
+  await startWithToken('expired')
   await page.goto('/')
   await page.seePath('/login?expired=1')
+  assert.ok(api.requestsTo('GET /vendor/profile').length > 0)
   await page.seeText('Please log in again')
   assert.equal(await isLoggedIn(), false)
 })
@@ -180,7 +319,8 @@ test('vendor sign-up, resend and verify', async () => {
   assert.equal(await page.count('[name=roomNum]'), 0, 'buyers are not asked for a room')
 
   await page.run(`document.querySelector('[value=vendor]').click()`)
-  await page.seeText('This is the name visitors will see.')
+  await page.seeText('Everyone can see this.')
+  await page.seeText('Logged-in buyers will see this so they know who to ask for.')
   assert.ok(await page.run('businessName.required && roomNum.required'))
   await page.fill({ name: 'Bo', email: 'bo@test.com', password: 'short12', businessName: '  ', roomNum: 'C4' })
   await page.submit()
@@ -189,10 +329,14 @@ test('vendor sign-up, resend and verify', async () => {
   await page.submit()
   await page.seeText('Your password must be at least 8 characters.')
   assert.equal(api.requestsTo('POST /auth/register').length, 0)
-  await page.fill({ password: 'longer12' })
+  await page.fill({ password: 'longer12', whatsapp: '0801 234' })
+  await page.submit()
+  await page.seeText('Enter a valid WhatsApp number')
+  await page.fill({ whatsapp: '0801 234-5678' })
   await page.submit()
 
   await page.seePath('/verify')
+  assert.equal(api.requestsTo('POST /auth/register')[0].body.whatsapp, '2348012345678')
   await page.seeText('Check your spam folder')
   await page.seeText('expires in 15 minutes')
   assert.equal(await isLoggedIn(), true)
@@ -241,6 +385,25 @@ test('edit profile', async () => {
   await page.fill({ roomNum: 'D9' })
   await page.click('Save changes')
   await page.seeText('Room D9')
+})
+
+test('change and clear the WhatsApp number', async () => {
+  const lastSaved = () => api.requestsTo('PATCH /vendor/profile').at(-1).body.whatsapp
+  await openAs('ada@test.com', '/dashboard/profile')
+  await page.fill({ whatsapp: 'call me' })
+  await page.click('Save changes')
+  await page.seeText('Enter a valid WhatsApp number')
+  assert.equal(api.requestsTo('PATCH /vendor/profile').length, 0)
+  await page.fill({ whatsapp: '+234 901-234-5678' })
+  await page.click('Save changes')
+  await page.seePath('/dashboard')
+  assert.equal(lastSaved(), '2349012345678')
+
+  await page.click('Edit profile')
+  await page.fill({ whatsapp: '' })
+  await page.click('Save changes')
+  await page.seePath('/dashboard')
+  assert.equal(lastSaved(), '')
 })
 
 test('add, edit and delete a product', async () => {
@@ -370,7 +533,7 @@ test('Share my page copies the link when there is no share menu', async () => {
   await openAs('tunde@test.com', '/dashboard')
   await page.click('Share my page')
   await page.seeText('Link copied')
-  const id = api.tokenOf('tunde@test.com').replace('token-', '')
+  const id = api.idOf('tunde@test.com')
   assert.equal(await page.run(`copied === location.origin + '/vendors/${id}'`), true)
 })
 
