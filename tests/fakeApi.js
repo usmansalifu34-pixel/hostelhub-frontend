@@ -17,7 +17,8 @@ export async function startFakeApi() {
     nextId = 1
     requests = []
     const vendor = (name, email, businessName, roomNum, isOpen) => ({
-      _id: newId(), name, email, password: 'secret1', role: 'vendor', status: 'verified',
+      _id: newId(), name, email, password: 'secret1', // 7 characters, like some older accounts
+      role: 'vendor', status: 'verified',
       businessName, businessDescription: 'Hostel vendor', roomNum, isOpen,
     })
     users = [
@@ -56,6 +57,7 @@ export async function startFakeApi() {
     switch (route) {
       case 'POST /auth/register':
         if (byEmail) return fail(409, 'Duplicate value entered for email field, please choose another value')
+        if (body.password.length < 8) return fail(400, 'Invalid value for password')
         users.push({ _id: newId(), isOpen: false, ...body, status: 'unverified' })
         // Like the real API: the account is saved even when the email fails.
         return body.email.startsWith('nomail') ? fail(502, 'Could not send email, try again') : ok()
@@ -71,6 +73,7 @@ export async function startFakeApi() {
         return ok()
       case 'POST /auth/password/change':
         if (body.code !== CODE) return fail(400, 'Invalid verification code')
+        if (body.UserPassword.length < 8) return fail(400, 'Password is too short')
         byEmail.password = body.UserPassword
         return ok({ token: tokenFor(byEmail) })
       case 'GET /vendor/vendors':

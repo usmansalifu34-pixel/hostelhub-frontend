@@ -1,5 +1,8 @@
 // Runs the real site in Chrome against a fake API. Start with: npm test
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { after, afterEach, before, beforeEach, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
@@ -29,6 +32,7 @@ after(async () => {
 
 // Every test starts logged out, on a phone-sized screen, with fresh data.
 beforeEach(async () => {
+  await page.resetBeforeLoad()
   await page.goto('/favicon.svg')
   await page.run('localStorage.clear()')
   await page.setWidth(360)
@@ -102,6 +106,15 @@ test('vendor search filters the list', async () => {
   await page.seeText('Nothing found for "zzz"')
 })
 
+test('visitors get Log in and Sign up, and both fit on a small phone', async () => {
+  await page.setWidth(320)
+  await page.goto('/')
+  await page.click('Sign up')
+  await page.seePath('/register')
+  assert.ok(await page.run('document.documentElement.scrollWidth <= innerWidth'))
+  assert.ok(await page.run(`document.querySelector('.sign-up').getBoundingClientRect().right <= 320`))
+})
+
 test('unknown pages say so', async () => {
   await page.goto('/nothing-here')
   await page.seeText('Page not found')
@@ -148,7 +161,12 @@ test('password reset', async () => {
   await page.fill({ email: 'ada@test.com' })
   await page.click('Send me a code')
   await page.seeText('Check your spam folder')
-  await page.fill({ code: CODE, UserPassword: 'secret2' })
+  await page.seeText('expires in 15 minutes')
+  await page.fill({ code: CODE, UserPassword: 'short12' })
+  await page.click('Change password')
+  await page.seeText('Your password must be at least 8 characters.')
+  assert.equal(api.requestsTo('POST /auth/password/change').length, 0)
+  await page.fill({ UserPassword: 'longer12' })
   await page.click('Change password')
   await page.seePath('/login')
   await page.seeText('Password changed')
@@ -164,14 +182,19 @@ test('vendor sign-up, resend and verify', async () => {
   await page.run(`document.querySelector('[value=vendor]').click()`)
   await page.seeText('This is the name visitors will see.')
   assert.ok(await page.run('businessName.required && roomNum.required'))
-  await page.fill({ name: 'Bo', email: 'bo@test.com', password: 'secret1', businessName: '  ', roomNum: 'C4' })
+  await page.fill({ name: 'Bo', email: 'bo@test.com', password: 'short12', businessName: '  ', roomNum: 'C4' })
   await page.submit()
   await page.seeText('Enter your business name and room number.')
   await page.fill({ businessName: 'Bo Bakes' })
   await page.submit()
+  await page.seeText('Your password must be at least 8 characters.')
+  assert.equal(api.requestsTo('POST /auth/register').length, 0)
+  await page.fill({ password: 'longer12' })
+  await page.submit()
 
   await page.seePath('/verify')
   await page.seeText('Check your spam folder')
+  await page.seeText('expires in 15 minutes')
   assert.equal(await isLoggedIn(), true)
   await page.click('Send a new code')
   await page.waitFor(`!document.querySelector('.button.secondary').disabled`)
@@ -188,7 +211,7 @@ test('vendor sign-up, resend and verify', async () => {
 
 test('sign-up still works when the email fails to send', async () => {
   await page.goto('/register')
-  await page.fill({ name: 'Chi', email: 'nomail@test.com', password: 'secret1' })
+  await page.fill({ name: 'Chi', email: 'nomail@test.com', password: 'longer12' })
   await page.submit()
   await page.seePath('/verify')
   await page.seeText("We couldn't send your code")
@@ -245,6 +268,122 @@ test('add, edit and delete a product', async () => {
 
   await page.click('Delete Cake')
   await page.seeText('Nothing here yet')
+})
+
+test('adding a product while closed shows a reminder that opens the shop', async () => {
+  await openAs('tunde@test.com', '/dashboard/products/new')
+  await addProduct(PHOTO)
+  await page.seeText('Product added, but your shop is closed.')
+  await page.click('Switch to Open')
+  await page.seeText("Buyers can see you're open")
+  assert.deepEqual(api.requestsTo('PATCH /vendor/profile')[0].body, { isOpen: true })
+})
+
+test('adding a product while open shows no reminder', async () => {
+  await openAs('ada@test.com', '/dashboard/products/new')
+  await addProduct(PHOTO)
+  await page.seeText("Buyers can see you're open")
+  assert.equal(await page.run(`document.body.innerText.includes('Product added')`), false)
+})
+
+// ---------- Photos ----------
+
+async function addProduct(photo) {
+  await page.fill({ name: 'Cake', price: '500', description: 'Fresh' })
+  await page.chooseFile('image', photo)
+  await page.click('Add product')
+}
+
+// Reads the width and height stored in a JPEG file
+async function jpegSize(file) {
+  const bytes = Buffer.from(await file.arrayBuffer())
+  let i = 2
+  while (bytes[i + 1] < 0xc0 || bytes[i + 1] > 0xc2) i += 2 + bytes.readUInt16BE(i + 2)
+  return [bytes.readUInt16BE(i + 7), bytes.readUInt16BE(i + 5)]
+}
+
+test('photos are shrunk to 800px', async () => {
+  await openAs('ada@test.com', '/dashboard/products/new')
+  await addProduct(PHOTO) // 1600 x 1200
+  await page.seePath('/dashboard')
+  assert.deepEqual(await jpegSize(api.requestsTo('POST /products')[0].body.image), [800, 600])
+})
+
+test("a photo that can't be shrunk is sent as it is, unless it's over 5 MB", async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'elkahub-photos-'))
+  try {
+    const big = join(folder, 'big.jpg')
+    const small = join(folder, 'small.jpg')
+    writeFileSync(big, Buffer.alloc(5_100_000))
+    writeFileSync(small, 'not a real photo')
+
+    await openAs('ada@test.com', '/dashboard/products/new')
+    await addProduct(big)
+    await page.seeText('That photo is too big. Choose one smaller than 5 MB.')
+    assert.equal(api.requestsTo('POST /products').length, 0)
+
+    await addProduct(small)
+    await page.seePath('/dashboard')
+    const sent = api.requestsTo('POST /products')[0].body.image
+    assert.equal(sent.name, 'small.jpg')
+    assert.equal(await sent.text(), 'not a real photo')
+  } finally {
+    rmSync(folder, { recursive: true })
+  }
+})
+
+test('works without features that older phones lack', async () => {
+  await page.beforeLoad(`
+    delete AbortSignal.timeout
+    delete window.createImageBitmap
+    delete Array.prototype.at
+    delete Object.hasOwn
+    delete window.structuredClone
+  `)
+  await openAs('ada@test.com', '/dashboard/products/new')
+  await addProduct(PHOTO)
+  await page.seePath('/dashboard')
+  await page.seeText('Cake')
+  assert.deepEqual(await jpegSize(api.requestsTo('POST /products')[0].body.image), [800, 600])
+})
+
+// ---------- Sharing ----------
+
+const fakeShare = (code) =>
+  `Object.defineProperty(navigator, 'share', { configurable: true, value: ${code} })`
+const fakeClipboard = `Object.defineProperty(navigator, 'clipboard', {
+  value: { writeText: async (text) => { window.copied = text } } })`
+
+test('Share opens the phone share menu with the vendor link', async () => {
+  await page.beforeLoad(fakeShare('async (data) => { window.shared = data }'))
+  await page.goto('/vendors')
+  await page.click('Vendors')
+  await page.seeText('Mama T Kitchen')
+  await page.run(`document.querySelector('.vendor-list a').click()`)
+  await page.click('Share')
+  await page.waitFor('window.shared')
+  assert.equal(await page.run('shared.url === location.origin + location.pathname'), true)
+})
+
+test('Share my page copies the link when there is no share menu', async () => {
+  await page.beforeLoad(`${fakeShare('undefined')}; ${fakeClipboard}`)
+  await openAs('tunde@test.com', '/dashboard')
+  await page.click('Share my page')
+  await page.seeText('Link copied')
+  const id = api.tokenOf('tunde@test.com').replace('token-', '')
+  assert.equal(await page.run(`copied === location.origin + '/vendors/${id}'`), true)
+})
+
+test('closing the share menu shows nothing', async () => {
+  await page.beforeLoad(`${fakeShare(`async () => {
+    window.menuClosed = true
+    throw new DOMException('Share canceled', 'AbortError')
+  }`)}; ${fakeClipboard}`)
+  await openAs('tunde@test.com', '/dashboard')
+  await page.click('Share my page')
+  await page.waitFor('window.menuClosed')
+  assert.equal(await page.run(`document.querySelector('.share [role=status]').innerText`), '')
+  assert.equal(await page.run('window.copied === undefined'), true)
 })
 
 test('subscriptions are never mentioned', async () => {

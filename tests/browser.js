@@ -32,6 +32,7 @@ export async function openBrowser(siteUrl) {
   await new Promise((resolve) => (socket.onopen = resolve))
   const waiting = new Map()
   const errors = [] // console errors and crashes
+  const scripts = []
   let id = 0
 
   function send(method, params = {}) {
@@ -81,6 +82,14 @@ export async function openBrowser(siteUrl) {
     errors,
     run,
     waitFor,
+    // Runs code in every page before the site loads, until resetBeforeLoad()
+    async beforeLoad(code) {
+      const { identifier } = await send('Page.addScriptToEvaluateOnNewDocument', { source: code })
+      scripts.push(identifier)
+    },
+    async resetBeforeLoad() {
+      for (const identifier of scripts.splice(0)) await send('Page.removeScriptToEvaluateOnNewDocument', { identifier })
+    },
     goto: (path) => send('Page.navigate', { url: siteUrl + path }),
     setWidth: (width) =>
       send('Emulation.setDeviceMetricsOverride', { width, height: 780, deviceScaleFactor: 1, mobile: true }),
