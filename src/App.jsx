@@ -1,5 +1,5 @@
-import { useEffect } from 'react'
-import { Route, Routes, useLocation } from 'react-router-dom'
+import { Route, Routes } from 'react-router-dom'
+import { useScrollPosition } from './useScrollPosition.js'
 import Navbar from './components/Navbar.jsx'
 import VendorRoute from './components/VendorRoute.jsx'
 import Products from './pages/Products.jsx'
@@ -17,10 +17,7 @@ import EditProduct from './pages/EditProduct.jsx'
 import NotFound from './pages/NotFound.jsx'
 
 export default function App() {
-  const { pathname, search } = useLocation()
-  useEffect(() => {
-    window.scrollTo(0, 0)
-  }, [pathname, search])
+  useScrollPosition()
 
   return (
     <>

@@ -2,8 +2,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from './api.js'
 
 // Loads a path when the component mounts and again whenever the path changes.
-// Pass null to skip the request.
-export function useFetch(path) {
+// Pass null to skip the request. With { keep: true } the last result for a path is
+// remembered and shown straight away next time, while a fresh copy loads.
+const kept = new Map()
+
+export function useFetch(path, { keep = false } = {}) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -16,7 +19,10 @@ export function useFetch(path) {
     setError('')
 
     api(path)
-      .then((result) => !ignore && setData(result))
+      .then((result) => {
+        if (keep) kept.set(path, result)
+        if (!ignore) setData(result)
+      })
       .catch((err) => {
         if (ignore) return
         setData(null)
@@ -27,8 +33,10 @@ export function useFetch(path) {
     return () => {
       ignore = true
     }
-  }, [path, version])
+  }, [path, version, keep])
 
   const reload = useCallback(() => setVersion((v) => v + 1), [])
+
+  if (keep && kept.has(path)) return { data: kept.get(path), error: '', loading: false, reload }
   return { data, error, loading, reload }
 }

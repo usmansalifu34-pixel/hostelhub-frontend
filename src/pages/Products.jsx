@@ -1,52 +1,39 @@
-import { useSearchParams } from 'react-router-dom'
-import { HOSTEL_NAME, productsPath } from '../api.js'
-import { useFetch } from '../useFetch.js'
+import { useLocation } from 'react-router-dom'
+import { HOSTEL_NAME } from '../api.js'
+import { useFilters } from '../useFilters.js'
 import { useVendors } from '../useVendors.js'
 import OpenNow from '../components/OpenNow.jsx'
-import Pager from '../components/Pager.jsx'
-import ProductCard from '../components/ProductCard.jsx'
+import ProductList from '../components/ProductList.jsx'
 import SearchTabs from '../components/SearchTabs.jsx'
-import { ErrorMessage, Loading } from '../components/Status.jsx'
+
+// The name in the URL -> the API's sort value. _id keeps equal prices in a fixed order.
+const SORTS = { newest: '-_id', 'price-low': 'price,_id', 'price-high': '-price,_id' }
 
 export default function Products() {
-  // Search and page live in the URL, so the back button and shared links work.
-  const [params, setParams] = useSearchParams()
+  const { key } = useLocation()
+  const [params, setFilter] = useFilters()
   const name = params.get('name') || ''
-  const page = Math.max(1, parseInt(params.get('page')) || 1)
-
-  const { data, error, loading, reload } = useFetch(productsPath({ name, page }))
+  const sort = Object.keys(SORTS).includes(params.get('sort')) ? params.get('sort') : 'newest'
   const { vendors } = useVendors() // products only carry a vendor id
-
-  function changePage(newPage) {
-    setParams(name ? { name, page: newPage } : { page: newPage })
-  }
 
   return (
     <>
       <h1>For sale in the hostel</h1>
       <p className="muted">Connecting {HOSTEL_NAME} vendors to residents.</p>
-      <SearchTabs label="Search products" name={name}
-        onSearch={(text) => setParams(text ? { name: text } : {})} />
-      {!name && page === 1 && <OpenNow vendors={vendors} />}
+      <p>Find what you need, check the seller is open, then message them or go to their room.</p>
+      <SearchTabs label="Search products" name={name} onSearch={(text) => setFilter('name', text)} />
+      {!name && <OpenNow vendors={vendors} />}
 
-      <ErrorMessage message={error} onRetry={reload} />
-      {loading && <Loading />}
-      {!loading && data && (
-        <>
-          {data.products.length === 0 && (
-            <p className="muted">
-              {page > 1 ? 'No more products.' : name ? `Nothing found for "${name}".` : 'No products yet.'}
-            </p>
-          )}
-          <ul className="grid">
-            {data.products.map((product) => (
-              <ProductCard key={product._id} product={product}
-                vendor={vendors?.find((v) => v._id === product.vendor)} />
-            ))}
-          </ul>
-          <Pager page={page} count={data.products.length} onChange={changePage} />
-        </>
-      )}
+      <div className="sort">
+        <label htmlFor="sort">Sort by</label>
+        <select id="sort" value={sort}
+          onChange={(e) => setFilter('sort', e.target.value === 'newest' ? '' : e.target.value)}>
+          <option value="newest">Newest</option>
+          <option value="price-low">Price: low to high</option>
+          <option value="price-high">Price: high to low</option>
+        </select>
+      </div>
+      <ProductList key={key} name={name} sort={SORTS[sort]} vendors={vendors} />
     </>
   )
 }

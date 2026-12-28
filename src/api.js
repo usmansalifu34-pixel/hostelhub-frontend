@@ -69,9 +69,9 @@ function readableMessage(msg) {
   return msg
 }
 
-// Builds the URL for a page of products, newest first.
-export function productsPath({ name = '', page = 1, vendorId = '' }) {
-  const params = new URLSearchParams({ page, amount: PAGE_SIZE, sort: '-_id' })
+// Builds the URL for a page of products, newest first unless sort says otherwise.
+export function productsPath({ name = '', page = 1, vendorId = '', sort = '-_id' }) {
+  const params = new URLSearchParams({ page, amount: PAGE_SIZE, sort })
   // The API treats name as a regex, so escape characters like ( and +
   if (name) params.set('name', name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
   if (vendorId) params.set('vendorId', vendorId)
