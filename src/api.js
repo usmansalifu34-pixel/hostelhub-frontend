@@ -1,6 +1,11 @@
 const API_URL = import.meta.env.VITE_API_URL
 
+// Defaults for the names are in vite.config.js
+export const APP_NAME = import.meta.env.VITE_APP_NAME
+export const HOSTEL_NAME = import.meta.env.VITE_HOSTEL_NAME
+
 export const PAGE_SIZE = 12
+export const MIN_PASSWORD = 8
 
 // Every request goes through here.
 // Returns the JSON body, or throws an Error whose message can be shown to the user.
@@ -13,17 +18,23 @@ export async function api(path, { method = 'GET', body } = {}) {
   // For FormData the browser sets the Content-Type itself (it includes the boundary).
   if (body && !isForm) headers['Content-Type'] = 'application/json'
 
-  let res
+  // Don't leave people on "Loading…" forever. Photo uploads get longer.
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), isForm ? 90000 : 20000)
+
+  let res, text
   try {
     res = await fetch(API_URL + path, {
       method,
       headers,
       body: body && !isForm ? JSON.stringify(body) : body,
-      // Don't leave people on "Loading…" forever. Photo uploads get longer.
-      signal: AbortSignal.timeout(isForm ? 90000 : 20000),
+      signal: controller.signal,
     })
+    text = await res.text()
   } catch {
-    throw new Error("Can't reach ElkaHub. Check your connection and try again.")
+    throw new Error(`Can't reach ${APP_NAME}. Check your connection and try again.`)
+  } finally {
+    clearTimeout(timer)
   }
 
   // Token is missing, wrong or expired: log out. The full page load also resets React state.
@@ -33,11 +44,22 @@ export async function api(path, { method = 'GET', body } = {}) {
     throw new Error('Please log in again.')
   }
 
-  const data = await res.json().catch(() => null)
+  if (res.status === 413) throw new Error('That photo is too big. Choose a smaller one.')
+
+  const data = parseJson(text)
   if (!res.ok || !data?.success) {
     throw new Error(readableMessage(data?.msg))
   }
   return data
+}
+
+// Error pages from the server itself (not the API) aren't JSON.
+function parseJson(text) {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return null
+  }
 }
 
 function readableMessage(msg) {

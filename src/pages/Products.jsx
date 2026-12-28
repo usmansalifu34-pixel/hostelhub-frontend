@@ -1,5 +1,5 @@
 import { useSearchParams } from 'react-router-dom'
-import { productsPath } from '../api.js'
+import { HOSTEL_NAME, productsPath } from '../api.js'
 import { useFetch } from '../useFetch.js'
 import { useVendors } from '../useVendors.js'
 import OpenNow from '../components/OpenNow.jsx'
@@ -24,7 +24,7 @@ export default function Products() {
   return (
     <>
       <h1>For sale in the hostel</h1>
-      <p className="muted">Connecting El-Kanemi vendors to residents.</p>
+      <p className="muted">Connecting {HOSTEL_NAME} vendors to residents.</p>
       <SearchTabs label="Search products" name={name}
         onSearch={(text) => setParams(text ? { name: text } : {})} />
       {!name && page === 1 && <OpenNow vendors={vendors} />}
