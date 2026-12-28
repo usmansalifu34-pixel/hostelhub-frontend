@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { api, formatPrice, productsPath, vendorName } from '../api.js'
 import { useAuth } from '../AuthContext.jsx'
 import { useFetch } from '../useFetch.js'
 import Pager from '../components/Pager.jsx'
 import { RoomNumber } from '../components/RoomPlate.jsx'
+import ShareButton from '../components/ShareButton.jsx'
 import { ErrorMessage, Loading, OpenBadge } from '../components/Status.jsx'
 
 export default function Dashboard() {
@@ -17,6 +18,7 @@ export default function Dashboard() {
         {user.roomNum ? <RoomNumber roomNum={user.roomNum} /> : <p>Add your room number so buyers can find you.</p>}
         <Link to="/dashboard/profile">Edit profile</Link>
       </div>
+      <ShareButton vendor={user} label="Share my page" />
       <MyProducts />
     </>
   )
@@ -24,6 +26,8 @@ export default function Dashboard() {
 
 function OpenSwitch() {
   const { user, setUser } = useAuth()
+  const { state } = useLocation()
+  const [justAdded, setJustAdded] = useState(Boolean(state?.productAdded))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const isOpen = Boolean(user.isOpen)
@@ -34,6 +38,7 @@ function OpenSwitch() {
     try {
       const data = await api('/vendor/profile', { method: 'PATCH', body: { isOpen: !isOpen } })
       setUser(data.user)
+      setJustAdded(false)
     } catch (err) {
       setError(err.message)
     }
@@ -47,9 +52,14 @@ function OpenSwitch() {
         <button type="button" role="switch" aria-checked={isOpen} aria-label="Open for buyers"
           className="switch" onClick={toggle} disabled={saving} />
       </div>
-      {isOpen ? (
-        <p>Buyers can see you're open. Switch to Closed when you leave your room.</p>
-      ) : (
+      {isOpen && <p>Buyers can see you're open. Switch to Closed when you leave your room.</p>}
+      {!isOpen && justAdded && (
+        <div className="message warning" role="status">
+          <p><strong>Product added, but your shop is closed.</strong> Switch to Open so buyers know they can come.</p>
+          <button type="button" className="button" onClick={toggle} disabled={saving}>Switch to Open</button>
+        </div>
+      )}
+      {!isOpen && !justAdded && (
         <p className="message warning">
           <strong>You're closed, so buyers won't come to your room.</strong> Tap the switch to go Open when you're ready to sell.
         </p>

@@ -5,6 +5,7 @@ import { useVendors } from '../useVendors.js'
 import Pager from '../components/Pager.jsx'
 import ProductCard from '../components/ProductCard.jsx'
 import RoomPlate from '../components/RoomPlate.jsx'
+import ShareButton from '../components/ShareButton.jsx'
 import { ErrorMessage, Loading, OpenBadge } from '../components/Status.jsx'
 
 export default function VendorDetail() {
@@ -30,6 +31,7 @@ export default function VendorDetail() {
       {vendor.businessDescription && <p>{vendor.businessDescription}</p>}
       {!vendor.isOpen && <p>Closed right now. Check back before you walk over.</p>}
       <RoomPlate vendor={vendor} />
+      <ShareButton vendor={vendor} label="Share" />
 
       <h2>Products</h2>
       <ErrorMessage message={error} onRetry={reload} />

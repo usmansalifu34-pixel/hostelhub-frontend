@@ -7,7 +7,7 @@ export default function NewProduct() {
 
   async function createProduct(form) {
     await api('/products', { method: 'POST', body: form })
-    navigate('/dashboard')
+    navigate('/dashboard', { state: { productAdded: true } })
   }
 
   return (
