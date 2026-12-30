@@ -51,11 +51,22 @@ export async function openBrowser(siteUrl) {
       errors.push(params.exceptionDetails.exception?.description || params.exceptionDetails.text)
     } else if (method === 'Runtime.consoleAPICalled' && params.type === 'error') {
       errors.push(params.args.map((a) => a.value ?? a.description).join(' '))
+    } else if (method === 'Fetch.requestPaused') {
+      answerRequest(params)
     } else if (method === 'Page.javascriptDialogOpening') {
       send('Page.handleJavaScriptDialog', { accept: true }) // say yes to "Delete?"
     }
   }
   for (const domain of ['Page', 'Runtime', 'DOM', 'CSS']) await send(`${domain}.enable`)
+
+  // Requests caught by pretendToBe() get their answer from here
+  let answer
+  async function answerRequest({ requestId, request }) {
+    const { status = 200, type = 'text/plain', body = '' } = (await answer(request)) || {}
+    await send(status ? 'Fetch.fulfillRequest' : 'Fetch.failRequest', status
+      ? { requestId, responseCode: status, responseHeaders: [{ name: 'Content-Type', value: type }], body: Buffer.from(body).toString('base64') }
+      : { requestId, errorReason: 'ConnectionFailed' }).catch(() => {}) // the page may be gone already
+  }
 
   // Runs code in the page and returns its value
   async function run(code) {
@@ -90,6 +101,12 @@ export async function openBrowser(siteUrl) {
     async resetBeforeLoad() {
       for (const identifier of scripts.splice(0)) await send('Page.removeScriptToEvaluateOnNewDocument', { identifier })
     },
+    // Answers every request to an address from here, so nothing reaches the real one. Status 0 is a failed connection.
+    async pretendToBe(origin, handler) {
+      answer = handler
+      await send('Fetch.enable', { patterns: [{ urlPattern: `${origin}/*` }] })
+    },
+    stopPretending: () => send('Fetch.disable'),
     goto: (path) => send('Page.navigate', { url: new URL(path, siteUrl).href }),
     setWidth: (width) =>
       send('Emulation.setDeviceMetricsOverride', { width, height: 780, deviceScaleFactor: 1, mobile: true }),

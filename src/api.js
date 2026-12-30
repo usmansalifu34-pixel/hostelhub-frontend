@@ -1,6 +1,6 @@
 import { getSaved, removeSaved } from './storage.js'
 
-const API_URL = import.meta.env.VITE_API_URL
+export const API_URL = import.meta.env.VITE_API_URL
 
 // Defaults for the names are in vite.config.js
 export const APP_NAME = import.meta.env.VITE_APP_NAME

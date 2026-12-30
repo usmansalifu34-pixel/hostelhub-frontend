@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { extname, join } from 'node:path'
 import { after, afterEach, before, beforeEach, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { build, preview } from 'vite'
@@ -566,6 +566,81 @@ test('subscriptions are never mentioned', async () => {
   await page.chooseFile('image', PHOTO)
   await page.click('Add product')
   await page.seeText("You can't manage products right now.")
+})
+
+// ---------- Counting visits ----------
+
+test('the live site counts each visit once, and a failure changes nothing', async () => {
+  const live = 'https://elkahub.test'
+  const outDir = `${BUILD}-live`
+  const before = { ...process.env }
+  Object.assign(process.env, { VITE_API_URL: `${live}/market/v1`, NODE_ENV: 'production' })
+  try {
+    await build({ mode: 'production', logLevel: 'error', build: { outDir, emptyOutDir: true } })
+  } finally {
+    Object.assign(process.env, before)
+  }
+
+  const visits = []
+  let visitStatus = 200
+  const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }
+  const answer = async ({ url, method, headers, postData }) => {
+    const { pathname, search } = new URL(url)
+    if (pathname === '/market/v1/visits') {
+      visits.push({ method, postData, loggedIn: 'Authorization' in headers })
+      return { status: visitStatus }
+    }
+    if (pathname.startsWith('/market/v1')) {
+      const res = await fetch(api.url + pathname.replace('/market/v1', '') + search, { headers })
+      return { status: res.status, type: 'application/json', body: await res.text() }
+    }
+    const file = extname(pathname) ? pathname : '/index.html'
+    return { type: types[extname(file)], body: readFileSync(join(outDir, file)) }
+  }
+
+  await page.pretendToBe(live, answer)
+  try {
+    await page.goto(live)
+    await page.seeText('Item 14')
+    await page.waitFor(`sessionStorage.visited === '1'`)
+    await page.click('Vendors')
+    await page.seeText('Room 9 Gadgets')
+    await page.goto(`${live}/login`) // a full page load in the same visit
+    await page.seeText('Forgot your password?')
+    assert.deepEqual(visits, [{ method: 'POST', postData: undefined, loggedIn: false }])
+
+    // The API failing or being out of reach shows nothing, with storage blocked too
+    await page.beforeLoad(`Object.defineProperty(window, 'sessionStorage', {
+      get() { throw new DOMException('Access is denied', 'SecurityError') },
+    })`)
+    for (const [i, status] of [500, 401, 0].entries()) {
+      visitStatus = status
+      await page.goto(`${live}/?try=${i}`)
+      await page.waitFor(`location.search === '?try=${i}'`)
+      await page.seeText('Item 14')
+      assert.equal(visits.length, i + 2)
+      assert.equal(await page.count('.message'), 0)
+      assert.equal(await page.run('location.pathname'), '/')
+    }
+  } finally {
+    await page.stopPretending()
+    await page.resetBeforeLoad()
+  }
+
+  // The same build on localhost doesn't count
+  const local = await preview({ logLevel: 'error', build: { outDir }, preview: { host: '127.0.0.1', port: 5399 } })
+  sites.push(local)
+  const url = `http://127.0.0.1:${local.httpServer.address().port}`
+  await page.pretendToBe(live, answer)
+  try {
+    const seen = visits.length
+    await page.goto(`${url}/login`)
+    await page.seeText('Forgot your password?')
+    assert.equal(await page.run('sessionStorage.visited === undefined'), true)
+    assert.equal(visits.length, seen)
+  } finally {
+    await page.stopPretending()
+  }
 })
 
 // ---------- Look ----------
