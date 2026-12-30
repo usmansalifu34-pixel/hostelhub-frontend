@@ -90,7 +90,7 @@ export async function openBrowser(siteUrl) {
     async resetBeforeLoad() {
       for (const identifier of scripts.splice(0)) await send('Page.removeScriptToEvaluateOnNewDocument', { identifier })
     },
-    goto: (path) => send('Page.navigate', { url: siteUrl + path }),
+    goto: (path) => send('Page.navigate', { url: new URL(path, siteUrl).href }),
     setWidth: (width) =>
       send('Emulation.setDeviceMetricsOverride', { width, height: 780, deviceScaleFactor: 1, mobile: true }),
     count: (selector) => run(`document.querySelectorAll(${JSON.stringify(selector)}).length`),

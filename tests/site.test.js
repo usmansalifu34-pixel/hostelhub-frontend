@@ -1,6 +1,6 @@
 // Runs the real site in Chrome against a fake API. Start with: npm test
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, afterEach, before, beforeEach, test } from 'node:test'
@@ -10,23 +10,34 @@ import { openBrowser } from './browser.js'
 import { CODE, startFakeApi } from './fakeApi.js'
 
 const PHOTO = fileURLToPath(new URL('./photo.png', import.meta.url))
-let api, site, page
+const BUILD = 'node_modules/.test-build'
+let api, page, siteUrl, jajaUrl
+const sites = []
+
+// Test a built copy: it loads one file per page, where the dev server sends dozens.
+async function startSite(outDir, port) {
+  await build({ mode: 'development', logLevel: 'error', build: { outDir, emptyOutDir: true, minify: false } })
+  const site = await preview({ logLevel: 'error', build: { outDir }, preview: { host: '127.0.0.1', port } })
+  sites.push(site)
+  return `http://127.0.0.1:${site.httpServer.address().port}`
+}
 
 before(async () => {
   api = await startFakeApi()
   process.env.VITE_API_URL = api.url // wins over .env, so the live API is never used
   process.env.NODE_ENV = 'development' // keeps React's warnings, which fail the tests
 
-  // Test a built copy: it loads one file per page, where the dev server sends dozens.
-  const outDir = 'node_modules/.test-build'
-  await build({ mode: 'development', logLevel: 'error', build: { outDir, emptyOutDir: true, minify: false } })
-  site = await preview({ logLevel: 'error', build: { outDir }, preview: { host: '127.0.0.1', port: 5199 } })
-  page = await openBrowser(`http://127.0.0.1:${site.httpServer.address().port}`)
+  siteUrl = await startSite(BUILD, 5199)
+  Object.assign(process.env, {
+    VITE_APP_NAME: 'JajaHub', VITE_HOSTEL_NAME: 'Jaja', VITE_SLOGAN: 'The Marketplace of Kings', VITE_THEME: 'jaja',
+  })
+  jajaUrl = await startSite(`${BUILD}-jaja`, 5299)
+  page = await openBrowser(siteUrl)
 })
 
 after(async () => {
   await page?.close()
-  await site?.close()
+  for (const site of sites) await site.close()
   api?.close()
 })
 
@@ -565,7 +576,7 @@ test('fonts and colours', async () => {
   await page.run('document.fonts.ready.then(() => true)')
   assert.match((await page.fontsUsed('.price')).join(), /^IBM Plex Mono[^,]*$/)
   assert.match((await page.fontsUsed('h1')).join(), /^IBM Plex Sans[^,]*$/)
-  assert.equal(await page.style('body', 'backgroundColor'), 'rgb(11, 14, 20)')
+  assert.equal(await page.style('body', 'backgroundColor'), 'rgb(0, 0, 0)')
   assert.equal(await page.style('.logo', 'color'), 'rgb(210, 166, 255)')
   assert.equal(await page.style('.search .button', 'backgroundColor'), 'rgb(89, 194, 255)')
   assert.equal(await page.style('.search input', 'borderTopColor'), 'rgb(98, 107, 122)')
@@ -575,12 +586,124 @@ test('fonts and colours', async () => {
   assert.equal(await page.style('.badge.closed', 'color'), 'rgb(138, 145, 158)')
 })
 
+test('dark is the default, and the choice of light mode is remembered', async () => {
+  const theme = () => page.run('document.documentElement.dataset.theme')
+  const themeColor = () => page.run(`document.querySelector('meta[name="theme-color"]').content`)
+  // Notes the theme once the HTML is read, which is before React starts
+  await page.beforeLoad(`document.addEventListener('readystatechange', () => {
+    window.firstTheme ??= document.documentElement.dataset.theme
+  })`)
+
+  for (const [url, dark] of [['/', '#000000'], [jajaUrl, '#0a1230']]) {
+    await page.goto(url)
+    await page.seeText('Item 14')
+    assert.equal(await theme(), 'dark')
+    assert.equal(await themeColor(), dark)
+
+    await page.click('Switch to light mode')
+    await page.waitFor(`!!document.querySelector('[aria-label="Switch to dark mode"]')`)
+    assert.equal(await themeColor(), '#ffffff')
+    assert.equal(await page.style('body', 'backgroundColor'), 'rgb(255, 255, 255)')
+
+    await page.goto(new URL('/vendors', new URL(url, siteUrl)).href)
+    await page.seeText('Room 9 Gadgets')
+    assert.equal(await page.run('window.firstTheme'), 'light')
+    assert.equal(await themeColor(), '#ffffff')
+
+    await page.click('Switch to dark mode')
+    assert.equal(await theme(), 'dark')
+    assert.equal(await themeColor(), dark)
+    assert.equal(await page.run(`localStorage.getItem('theme')`), 'dark')
+  }
+})
+
+test('the site works when localStorage is blocked', async () => {
+  await page.beforeLoad(`Object.defineProperty(window, 'localStorage', {
+    get() { throw new DOMException('Access is denied', 'SecurityError') },
+  })`)
+  await page.goto('/login')
+  await page.click('Switch to light mode')
+  assert.equal(await page.style('body', 'backgroundColor'), 'rgb(255, 255, 255)')
+  await page.fill({ email: 'ada@test.com', password: 'secret1' })
+  await page.submit()
+  await page.seeText('Log out')
+  await page.click('Log out')
+  await page.seeText('Sign up')
+})
+
+test('text, buttons and field borders are easy to see in every theme', () => {
+  const brightness = (hex) => {
+    const [r, g, b] = hex.match(/\w\w/g).map((c) => parseInt(c, 16) / 255)
+      .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const contrast = (a, b) => {
+    const [low, high] = [brightness(a), brightness(b)].sort((x, y) => x - y)
+    return (high + 0.05) / (low + 0.05)
+  }
+  for (const file of ['default', 'jaja']) {
+    const css = readFileSync(new URL(`../src/themes/${file}.css`, import.meta.url), 'utf8')
+    const palettes = css.split("[data-theme='light']")
+    assert.equal(palettes.length, 2)
+    palettes.forEach((palette, i) => {
+      const colors = Object.fromEntries([...palette.matchAll(/--([\w-]+): (#\w{6})/g)].map((m) => [m[1], m[2]]))
+      const check = (name, on, least) => {
+        const ratio = contrast(colors[name], colors[on])
+        assert.ok(ratio >= least, `${file} ${i ? 'light' : 'dark'}: ${name} on ${on} is ${ratio.toFixed(2)}, needs ${least}`)
+      }
+      for (const on of ['bg', 'card']) {
+        for (const name of ['text', 'muted', 'main', 'logo', 'open', 'closed', 'red']) check(name, on, 4.5)
+        check('input-border', on, 3)
+        check('border', on, 1.6)
+      }
+    })
+  }
+})
+
+test('JajaHub has its own slogan, crown, colours and tab icon', async () => {
+  await page.goto(jajaUrl)
+  await page.seeText('Connecting Jaja vendors to residents.')
+  await page.seeText('Item 14')
+  assert.equal(await page.run('document.title'), 'JajaHub')
+  assert.equal(await page.run(`document.querySelector('h1').innerText`), 'The Marketplace of Kings')
+  assert.equal(await page.run(`[...document.querySelectorAll('h2')].at(-1).innerText`), 'For sale in the hostel')
+  assert.match(await page.run(`document.querySelector('meta[name="description"]').content`), /^JajaHub: The Marketplace of Kings\. Connecting Jaja/)
+  assert.equal(await page.count('.logo svg'), 1)
+  assert.equal(await page.style('.logo', 'color'), 'rgb(255, 201, 60)')
+  assert.equal(await page.style('body', 'backgroundColor'), 'rgb(10, 18, 48)')
+  assert.match(await page.run(`fetch('/favicon.svg').then((res) => res.text())`), /#0a1230.*#ffc93c/)
+})
+
+test('nothing from JajaHub is on ElkaHub', async () => {
+  await page.goto('/')
+  await page.seeText('Item 14')
+  assert.equal(await page.run(`document.querySelector('h1').innerText`), 'For sale in the hostel')
+  assert.equal(await page.count('.logo svg'), 0)
+  assert.match(await page.run(`document.querySelector('meta[name="description"]').content`), /^ElkaHub: connecting El-Kanemi/)
+  const files = readdirSync(BUILD, { recursive: true }).filter((file) => /\.(html|css|js|svg)$/.test(file))
+  assert.ok(files.length >= 4)
+  for (const file of files) {
+    // The build tool's comments name source files, so they are ignored
+    const text = readFileSync(join(BUILD, file), 'utf8').replace(/^\/\/#(end)?region.*$/gm, '')
+    assert.doesNotMatch(text, /jajahub|marketplace of kings|#ffc93c|#0a1230/i, file)
+  }
+})
+
 test('nothing overflows on a small phone', async () => {
-  await openAs('ada@test.com', '/')
-  await page.setWidth(320)
-  for (const [path, text] of [['/', 'Item 14'], ['/vendors', 'Room B12'], ['/dashboard', 'Item 14'], ['/dashboard/products/new', 'Photo']]) {
-    await page.goto(path)
-    await page.seeText(text)
-    assert.ok(await page.run('document.documentElement.scrollWidth <= innerWidth'), `${path} scrolls sideways`)
+  for (const site of [siteUrl, jajaUrl]) {
+    for (const email of [null, 'ada@test.com']) {
+      await (email ? openAs(email, site) : startWithToken(null))
+      await page.setWidth(320)
+      const paths = [['/', 'Item 14'], ['/vendors', email ? 'Room B12' : 'Room 9 Gadgets']]
+      if (email) paths.push(['/dashboard', 'Item 14'], ['/dashboard/products/new', 'Photo'])
+      for (const [path, text] of paths) {
+        await page.goto(site + path)
+        await page.seeText(text)
+        await page.seeText(email ? 'Log out' : 'Log in')
+        assert.ok(await page.run('document.documentElement.scrollWidth <= innerWidth'), `${site}${path} scrolls sideways`)
+        assert.ok(await page.run(`[...document.querySelectorAll('nav > *')].every((el) =>
+          el.getBoundingClientRect().right <= innerWidth - 8 && el.scrollWidth <= el.clientWidth + 1)`), `${site}${path} navbar is cut off`)
+      }
+    }
   }
 })
