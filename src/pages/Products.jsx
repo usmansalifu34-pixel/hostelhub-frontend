@@ -1,5 +1,5 @@
 import { useLocation } from 'react-router-dom'
-import { HOSTEL_NAME } from '../api.js'
+import { HOSTEL_NAME, SLOGAN } from '../api.js'
 import { useFilters } from '../useFilters.js'
 import { useVendors } from '../useVendors.js'
 import OpenNow from '../components/OpenNow.jsx'
@@ -18,12 +18,13 @@ export default function Products() {
 
   return (
     <>
-      <h1>For sale in the hostel</h1>
+      <h1>{SLOGAN || 'For sale in the hostel'}</h1>
       <p className="muted">Connecting {HOSTEL_NAME} vendors to residents.</p>
       <p>Find what you need, check the seller is open, then message them or go to their room.</p>
       <SearchTabs label="Search products" name={name} onSearch={(text) => setFilter('name', text)} />
       {!name && <OpenNow vendors={vendors} />}
 
+      {SLOGAN && <h2>For sale in the hostel</h2>}
       <div className="sort">
         <label htmlFor="sort">Sort by</label>
         <select id="sort" value={sort}

@@ -1,0 +1,38 @@
+/* JajaHub colours, used when VITE_THEME=jaja. The names are explained in default.css. */
+:root {
+  --bg: #0a1230;
+  --card: #121c42;
+  --border: #3a477c;
+  --input-border: #7582b4;
+  --text: #e4e7f2;
+  --muted: #9ea8ca;
+  --main: #59c2ff;
+  --logo: #ffc93c;
+  --open: #aad94c;
+  --closed: #9ea8ca;
+  --red: #ff8a90;
+}
+
+:root[data-theme='light'] {
+  --bg: #ffffff;
+  --card: #f4f6fc;
+  --border: #b8c1da;
+  --input-border: #6d789b;
+  --text: #0a1230;
+  --muted: #525c7c;
+  --main: #1b4fb5;
+  --logo: #855c00;
+  --open: #3b6b00;
+  --closed: #525c7c;
+  --red: #b3261e;
+}
+
+/* Bigger name with a crown. The font's heaviest weight is 700, so the thin outline makes it bolder. */
+.navbar .logo { gap: 0.3rem; font-size: 1.25rem; -webkit-text-stroke: 0.5px currentColor; }
+.logo svg { flex: none; width: 1.3rem; height: 1.1rem; fill: currentColor; }
+
+/* The bigger logo leaves less room for Dashboard and Log out on the smallest phones */
+@media (max-width: 340px) {
+  .navbar nav { gap: 0; }
+  .navbar .theme-button { width: 36px; }
+}

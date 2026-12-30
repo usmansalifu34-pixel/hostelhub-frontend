@@ -1,0 +1,28 @@
+/* ElkaHub colours. vite.config.js picks this file or jaja.css, and reads --bg for the theme-color tag. */
+:root {
+  --bg: #000000;
+  --card: #0d1016;
+  --border: #343c4a;
+  --input-border: #626b7a; /* lighter, so form fields are easy to see */
+  --text: #d9d7ce;
+  --muted: #8a919e;
+  --main: #59c2ff; /* buttons, links, active tab */
+  --logo: #d2a6ff; /* logo and room numbers only */
+  --open: #aad94c;
+  --closed: #8a919e;
+  --red: #f07178; /* delete and errors only */
+}
+
+:root[data-theme='light'] {
+  --bg: #ffffff;
+  --card: #f6f7f9;
+  --border: #bcc3ce;
+  --input-border: #737c8a;
+  --text: #1a1e25;
+  --muted: #565e6b;
+  --main: #0062a8;
+  --logo: #7a3cc0;
+  --open: #3b6b00;
+  --closed: #565e6b;
+  --red: #b3261e;
+}

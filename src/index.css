@@ -1,21 +1,11 @@
-/* Ayu Dark */
+/* Colours are in themes/ */
 :root {
-  --bg: #0b0e14;
-  --card: #11151c;
-  --border: #232834;
-  --input-border: #626b7a; /* lighter, so form fields are easy to see */
-  --text: #d9d7ce;
-  --muted: #8a919e;
-  --main: #59c2ff; /* buttons, links, active tab */
-  --purple: #d2a6ff; /* logo and room numbers only */
-  --open: #aad94c;
-  --closed: #8a919e;
-  --red: #f07178; /* delete and errors only */
   --radius: 5px;
   --sans: 'IBM Plex Sans', system-ui, sans-serif;
   --mono: 'IBM Plex Mono', ui-monospace, monospace;
   color-scheme: dark;
 }
+:root[data-theme='light'] { color-scheme: light; }
 
 * { box-sizing: border-box; }
 
@@ -53,7 +43,9 @@ section { margin-bottom: 1.75rem; }
   color: var(--text); background: none; border: 0; font: inherit; font-size: 0.875rem;
   text-decoration: none; white-space: nowrap; cursor: pointer;
 }
-.navbar .logo { margin-right: auto; font-size: 1.05rem; font-weight: 700; color: var(--purple); letter-spacing: -0.02em; }
+.navbar .logo { margin-right: auto; font-size: 1.05rem; font-weight: 700; color: var(--logo); letter-spacing: -0.02em; }
+.navbar .theme-button { flex: none; justify-content: center; width: 40px; padding: 0; }
+.theme-button svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .navbar a.sign-up {
   min-height: 36px; margin: 4px 0.25rem; padding: 0 0.75rem; border-radius: var(--radius);
   background: var(--main); color: var(--bg); font-weight: 600;
@@ -81,6 +73,7 @@ input:not([type='radio']):not([type='checkbox']), textarea, select {
   background: var(--card); color: inherit; font: inherit;
   font-size: 1rem; /* smaller than 16px makes iPhones zoom in on focus */
 }
+::placeholder { color: var(--muted); opacity: 1; }
 ::file-selector-button {
   margin-right: 0.6rem; padding: 0.2rem 0.6rem; border: 1px solid var(--border); border-radius: 4px;
   background: var(--bg); color: var(--text); font: inherit; font-size: 0.85rem; cursor: pointer;
@@ -158,8 +151,8 @@ input[type='radio'], input[type='checkbox'] { width: 1.25rem; height: 1.25rem; m
 
 /* The room number, drawn like a small plate on a hostel door */
 .room-plate {
-  display: inline-block; max-width: 100%; padding: 0.2rem 0.6rem; border: 1px solid var(--purple); border-radius: 4px;
-  background: var(--card); color: var(--purple); font-family: var(--mono); font-weight: 600;
+  display: inline-block; max-width: 100%; padding: 0.2rem 0.6rem; border: 1px solid var(--logo); border-radius: 4px;
+  background: var(--card); color: var(--logo); font-family: var(--mono); font-weight: 600;
 }
 .room { display: flex; flex-wrap: wrap; align-items: center; }
 .room .ask-for { margin: 0.25rem 0 0.25rem 0.75rem; }

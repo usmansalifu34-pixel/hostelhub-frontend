@@ -1,8 +1,11 @@
+import { getSaved, removeSaved } from './storage.js'
+
 const API_URL = import.meta.env.VITE_API_URL
 
 // Defaults for the names are in vite.config.js
 export const APP_NAME = import.meta.env.VITE_APP_NAME
 export const HOSTEL_NAME = import.meta.env.VITE_HOSTEL_NAME
+export const SLOGAN = import.meta.env.VITE_SLOGAN // optional
 
 export const PAGE_SIZE = 12
 export const MIN_PASSWORD = 8
@@ -10,7 +13,7 @@ export const MIN_PASSWORD = 8
 // Every request goes through here.
 // Returns the JSON body, or throws an Error whose message can be shown to the user.
 export async function api(path, { method = 'GET', body } = {}) {
-  const token = localStorage.getItem('token')
+  const token = getSaved('token')
   const isForm = body instanceof FormData
 
   const headers = {}
@@ -39,7 +42,7 @@ export async function api(path, { method = 'GET', body } = {}) {
 
   // Token is missing, wrong or expired: log out. The full page load also resets React state.
   if (res.status === 401) {
-    localStorage.removeItem('token')
+    removeSaved('token')
     window.location.assign('/login?expired=1')
     throw new Error('Please log in again.')
   }

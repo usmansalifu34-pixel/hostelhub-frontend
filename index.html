@@ -1,10 +1,20 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#0b0e14" />
-    <meta name="description" content="%VITE_APP_NAME%: connecting %VITE_HOSTEL_NAME% vendors to residents. See what's for sale in the hostel, check who's open, and walk to their room." />
+    <meta name="theme-color" content="%VITE_DARK_BG%" data-dark="%VITE_DARK_BG%" data-light="%VITE_LIGHT_BG%" />
+    <script>
+      // Runs before the page draws, so people who chose light mode don't see a dark flash.
+      try {
+        if (localStorage.getItem('theme') === 'light') {
+          document.documentElement.dataset.theme = 'light'
+          var tag = document.querySelector('meta[name="theme-color"]')
+          tag.content = tag.dataset.light
+        }
+      } catch (err) {} // storage is blocked: stay dark
+    </script>
+    <meta name="description" content="%VITE_INTRO% %VITE_HOSTEL_NAME% vendors to residents. See what's for sale in the hostel, check who's open, and walk to their room." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>%VITE_APP_NAME%</title>
   </head>

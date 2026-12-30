@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { api } from './api.js'
+import { getSaved, removeSaved, save } from './storage.js'
 
 const AuthContext = createContext(null)
 
@@ -27,12 +28,12 @@ export function AuthProvider({ children }) {
 
   // On page load, use the saved token to find out who this is.
   useEffect(() => {
-    if (localStorage.getItem('token')) loadUser().catch(() => {})
+    if (getSaved('token')) loadUser().catch(() => {})
     else setLoading(false)
   }, [])
 
   async function saveToken(token) {
-    localStorage.setItem('token', token)
+    save('token', token)
     return loadUser()
   }
 
@@ -47,7 +48,7 @@ export function AuthProvider({ children }) {
   }
 
   function logout() {
-    localStorage.removeItem('token')
+    removeSaved('token')
     setUser(null)
     setError('')
   }
